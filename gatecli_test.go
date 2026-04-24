@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -92,6 +93,15 @@ func TestParseMessageJSON(t *testing.T) {
 	}
 	if got := RenderMessage(items); got != "hello[at?id=42] world" {
 		t.Fatalf("RenderMessage() = %q", got)
+	}
+}
+
+func TestRenderMessageSupportsResourceID(t *testing.T) {
+	items := []MessageItem{{Type: "image", Fields: map[string]string{"resource_id": "media-123", "format": "jpg"}}}
+	got := RenderMessage(items)
+	want := "[image?format=jpg&resource_id=media-123]"
+	if got != want {
+		t.Fatalf("RenderMessage() = %q, want %q", got, want)
 	}
 }
 
@@ -199,6 +209,58 @@ func TestCreateNilServiceReturnsStructuredError(t *testing.T) {
 	}
 	if !IsCode(err, CodeInvalidArgument) {
 		t.Fatalf("expected invalid argument error, got %v", err)
+	}
+}
+
+type testService struct{}
+
+func (s *testService) ServiceName() string {
+	return "gatecli-test-help"
+}
+
+func (s *testService) SendMessage(ctx context.Context, req SendRequest) (SendResult, error) {
+	return SendResult{}, nil
+}
+
+func (s *testService) Watch(ctx context.Context, opts WatchOptions, handler func(context.Context, WatchEvent) error) error {
+	return nil
+}
+
+func TestRunArgsWithoutCommandWritesHelp(t *testing.T) {
+	originalStdout := os.Stdout
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe() error = %v", err)
+	}
+	os.Stdout = writer
+	defer func() {
+		os.Stdout = originalStdout
+	}()
+
+	app, err := Create(&testService{})
+	if err != nil {
+		_ = writer.Close()
+		_ = reader.Close()
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	runErr := app.RunArgs(nil)
+	if err := writer.Close(); err != nil {
+		_ = reader.Close()
+		t.Fatalf("writer.Close() error = %v", err)
+	}
+	data := make([]byte, 8192)
+	n, err := reader.Read(data)
+	_ = reader.Close()
+	if err != nil && err.Error() != "EOF" {
+		t.Fatalf("reader.Read() error = %v", err)
+	}
+	if runErr != nil {
+		t.Fatalf("RunArgs(nil) error = %v", runErr)
+	}
+	output := string(data[:n])
+	if !strings.Contains(output, "send") || !strings.Contains(output, "watch") || !strings.Contains(output, "daemon") {
+		t.Fatalf("help output missing commands: %q", output)
 	}
 }
 

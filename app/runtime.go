@@ -19,6 +19,10 @@ func (a *App) Run() error {
 
 func (a *App) RunArgs(args []string) error {
 	defer a.storage.Close()
+	if len(args) == 0 {
+		a.parser.WriteHelp(a.stdout)
+		return nil
+	}
 	_, err := a.parser.ParseArgs(args)
 	if err == nil {
 		return nil
@@ -96,6 +100,7 @@ func (a *App) AddCommand(command string, shortDescription string, longDescriptio
 func (a *App) buildParser() error {
 	parser := flags.NewNamedParser(a.name, flags.HelpFlag|flags.PassDoubleDash)
 	parser.Usage = "[command-options]"
+	a.parser = parser
 
 	send := &sendCommand{app: a}
 	watch := &watchCommand{app: a}
@@ -124,6 +129,5 @@ func (a *App) buildParser() error {
 		return command.Execute(args)
 	}
 
-	a.parser = parser
 	return nil
 }

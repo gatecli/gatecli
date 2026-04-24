@@ -27,7 +27,7 @@ func (c *sendCommand) Execute(args []string) error {
 		return errorpkg.E(errorpkg.CodeInvalidArgument, "app.send.Execute", "target user is required", nil)
 	}
 
-	for _, raw := range c.RawMessages {
+	for _, raw := range c.Args.RawMessages {
 		items, err := messagepkg.ParseMessageInput(raw, c.JSON)
 		if err != nil {
 			return errorpkg.E(errorpkg.CodeInvalidMessage, "app.send.Execute", "parse message", err)
@@ -74,7 +74,6 @@ func (c *watchCommand) Execute(args []string) error {
 		if err != nil {
 			return errorpkg.E(errorpkg.CodeStorage, "app.watch.Execute", "store watched message", err)
 		}
-		stored.ID = firstNonEmpty(event.Message.ID, stored.ID)
 		stored.DateTime = chooseTime(event.Message.DateTime, stored.DateTime)
 		if err := writeWatchLine(c.app.stdout, stored, c.JSON); err != nil {
 			return errorpkg.E(errorpkg.CodeIO, "app.watch.Execute", "write watch output", err)
@@ -108,7 +107,6 @@ func (c *daemonCommand) Execute(args []string) error {
 		if err != nil {
 			return errorpkg.E(errorpkg.CodeStorage, "app.daemon.Execute", "store daemon message", err)
 		}
-		stored.ID = firstNonEmpty(event.Message.ID, stored.ID)
 		stored.DateTime = chooseTime(event.Message.DateTime, stored.DateTime)
 		if err := writeWatchLine(c.app.stdout, stored, false); err != nil {
 			return errorpkg.E(errorpkg.CodeIO, "app.daemon.Execute", "write daemon output", err)
@@ -128,7 +126,8 @@ func writeWatchLine(w io.Writer, message storagepkg.StoredMessage, jsonMode bool
 	if jsonMode {
 		payload := map[string]any{
 			"time":    message.DateTime.Format(time.RFC3339Nano),
-			"id":      message.User,
+			"id":      message.ID,
+			"user":    message.User,
 			"message": message.Items,
 		}
 		data, err := json.Marshal(payload)
@@ -141,7 +140,7 @@ func writeWatchLine(w io.Writer, message storagepkg.StoredMessage, jsonMode bool
 		}
 		return nil
 	}
-	_, err := fmt.Fprintf(w, "[%s] id=%s message=%s\n", message.DateTime.Format(time.RFC3339Nano), message.User, messagepkg.RenderMessage(message.Items))
+	_, err := fmt.Fprintf(w, "[%s] id=%s user=%s message=%s\n", message.DateTime.Format(time.RFC3339Nano), message.ID, message.User, messagepkg.RenderMessage(message.Items))
 	if err != nil {
 		return errorpkg.E(errorpkg.CodeIO, "app.writeWatchLine", "write watch line", err)
 	}
@@ -155,7 +154,8 @@ func runHandler(ctx context.Context, handler HandlerConfig, message storagepkg.S
 	args := append([]string{}, handler.Args...)
 	args = append(args,
 		"--time", message.DateTime.Format(time.RFC3339Nano),
-		"--id", message.User,
+		"--id", message.ID,
+		"--user", message.User,
 		"--message", messagepkg.RenderMessage(message.Items),
 	)
 	if data, err := messagepkg.MarshalMessageJSON(message.Items); err == nil {
@@ -219,15 +219,6 @@ func applyConfigOverrides(cfg *Config, command *daemonCommand) error {
 		cfg.Executor = executor
 	}
 	return nil
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return value
-		}
-	}
-	return ""
 }
 
 func chooseTime(values ...time.Time) time.Time {

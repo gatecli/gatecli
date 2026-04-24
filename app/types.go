@@ -164,12 +164,14 @@ type Paths struct {
 }
 
 type sendCommand struct {
-	app         *App
-	To          string   `short:"t" long:"target" description:"Target user ID"`
-	ToAlias     string   `long:"to" description:"Target user ID"`
-	SuperUser   bool     `short:"u" long:"su" description:"Use configured super user"`
-	JSON        bool     `long:"json" description:"Parse message text as JSON"`
-	RawMessages []string `positional-arg-name:"MSG" required:"true" description:"Message content"`
+	app       *App
+	To        string `short:"t" long:"target" description:"Target user ID"`
+	ToAlias   string `long:"to" description:"Target user ID"`
+	SuperUser bool   `short:"u" long:"su" description:"Use configured super user"`
+	JSON      bool   `long:"json" description:"Parse message text as JSON"`
+	Args      struct {
+		RawMessages []string `positional-arg-name:"MSG" required:"true" description:"Message content"`
+	} `positional-args:"yes"`
 }
 
 type watchCommand struct {
